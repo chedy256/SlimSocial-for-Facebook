@@ -145,6 +145,11 @@ class _HomePageState extends ConsumerState<HomePage> {
     final uri = Uri.parse(request.url);
     debugPrint("onNavigationRequest: ${request.url}");
 
+    if (uri.scheme != 'http' && uri.scheme != 'https') {
+      debugPrint("Ignoring non-http navigation: ${request.url}");
+      return NavigationDecision.prevent;
+    }
+
     for (final other in kPermittedHostnamesFb) {
       if (uri.host.endsWith(other)) {
         return NavigationDecision.navigate;
@@ -362,10 +367,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               //gotta go back twice to leave scontent (facebook bug?)
               await _controller.goBack();
             }
-            return;
           }
-          if (!context.mounted) return;
-          Navigator.of(context).pop();
         },
         child: Stack(
           alignment: AlignmentDirectional.bottomCenter,

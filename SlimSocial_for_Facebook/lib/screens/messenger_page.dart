@@ -125,6 +125,11 @@ class _HomePageState extends ConsumerState<MessengerPage> {
   ) async {
     final uri = Uri.parse(request.url);
 
+    if (uri.scheme != 'http' && uri.scheme != 'https') {
+      debugPrint("Ignoring non-http navigation: ${request.url}");
+      return NavigationDecision.prevent;
+    }
+
     for (final other in kPermittedHostnamesMessenger) {
       if (uri.host.endsWith(other)) {
         return NavigationDecision.navigate;
