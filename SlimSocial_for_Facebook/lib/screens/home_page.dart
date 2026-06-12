@@ -360,12 +360,12 @@ class _HomePageState extends ConsumerState<HomePage> {
         onPopInvokedWithResult: (didPopReturn, result) async {
           if (didPopReturn) return;
 
-          if (await _controller.canGoBack()) {
-            await _controller.goBack();
+          if (await _controllerAdBlocker.canGoBack()) {
+            await _controllerAdBlocker.goBack();
 
             if (isScontentUrl) {
               //gotta go back twice to leave scontent (facebook bug?)
-              await _controller.goBack();
+              await _controllerAdBlocker.goBack();
             }
           }
         },

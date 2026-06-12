@@ -212,8 +212,8 @@ class _HomePageState extends ConsumerState<MessengerPage> {
         onPopInvokedWithResult: (didPopReturn, result) async {
           if (didPopReturn) return;
 
-          if (await _controller.canGoBack()) {
-            await _controller.goBack();
+          if (await _controllerAdBlocker.canGoBack()) {
+            await _controllerAdBlocker.goBack();
             return;
           }
           if (!context.mounted) return;
