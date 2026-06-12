@@ -1,3 +1,6 @@
+// SlimSocialApp and SlimSocialAppState are public API used by other libraries
+// ignore_for_file: unreachable_from_main
+
 import 'package:adblocker_webview/adblocker_webview.dart';
 import 'package:app_links/app_links.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -7,7 +10,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:native_flutter_proxy/native_flutter_proxy.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:slimsocial_for_facebook/controllers/fb_controller.dart';
+import 'package:slimsocial_for_facebook/providers.dart';
 import 'package:slimsocial_for_facebook/screens/home_page.dart';
 import 'package:slimsocial_for_facebook/screens/settings_page.dart';
 import 'package:slimsocial_for_facebook/style/color_schemes.g.dart';
@@ -15,12 +18,6 @@ import 'package:slimsocial_for_facebook/utils/css.dart';
 import 'package:slimsocial_for_facebook/utils/utils.dart';
 
 late SharedPreferences sp;
-
-//riverpod state
-final fbWebViewProvider =
-    NotifierProvider<WebViewUriState, Uri>(WebViewUriState.new);
-final messengerWebViewProvider =
-    NotifierProvider<WebViewUriState, Uri>(WebViewUriState.new);
 
 late PackageInfo packageInfo;
 
@@ -32,7 +29,6 @@ Future<void> main() async {
     FilterConfig(
       filterTypes: [
         FilterType.easyList,
-        FilterType.adGuard,
       ],
     ),
   );
@@ -118,7 +114,7 @@ void _setupProxy() {
     final proxy = CustomProxy(ipAddress: ip, port: int.parse(port));
     proxy.enable();
     showToast("proxy_is_active".tr());
-  } catch (e) {
+  } on Exception {
     showToast("error_proxy with {}:{}".tr(args: [ip, port]));
   }
 }
@@ -127,24 +123,26 @@ class SlimSocialApp extends StatefulWidget {
   const SlimSocialApp({super.key});
 
   @override
-  State<SlimSocialApp> createState() => _SlimSocialAppState();
+  State<SlimSocialApp> createState() => SlimSocialAppState();
 
   /// InheritedWidget style accessor to our State object.
-  static _SlimSocialAppState of(BuildContext context) =>
-      context.findAncestorStateOfType<_SlimSocialAppState>()!;
+  static SlimSocialAppState of(BuildContext context) =>
+      context.findAncestorStateOfType<SlimSocialAppState>()!;
 }
 
-class _SlimSocialAppState extends State<SlimSocialApp> {
-  _SlimSocialAppState() {
+class SlimSocialAppState extends State<SlimSocialApp> {
+  late ThemeMode _themeMode;
+
+  @override
+  void initState() {
+    super.initState();
     _themeMode =
         CustomCss.darkThemeCss.isEnabled() ? ThemeMode.dark : ThemeMode.light;
   }
-  late ThemeMode _themeMode;
 
   // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
-    //TODO change app title dynamically
 
     return MaterialApp(
       title: 'SlimSocial for Facebook',

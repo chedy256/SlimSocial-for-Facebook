@@ -27,8 +27,7 @@ Future<void> launchInAppUrl(BuildContext context, String url) async {
         ),
       ),
     );
-  } catch (e) {
-    // An exception is thrown if browser app is not installed on Android device.
+  } on Exception catch (e) {
     debugPrint(e.toString());
   }
 }
@@ -60,7 +59,7 @@ extension StringNullExtension on String? {
 Future<String?> downloadImage(String url) async {
   final file = await FileDownloader.downloadFile(
     url: url,
-    onDownloadError: (String? error) {
+    onDownloadError: (error) {
       showToast("error_trylater".tr());
     },
   );

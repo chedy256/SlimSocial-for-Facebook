@@ -13,6 +13,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:slimsocial_for_facebook/consts.dart';
 import 'package:slimsocial_for_facebook/controllers/fb_controller.dart';
 import 'package:slimsocial_for_facebook/main.dart';
+import 'package:slimsocial_for_facebook/providers.dart';
 import 'package:slimsocial_for_facebook/utils/css.dart';
 import 'package:slimsocial_for_facebook/utils/js.dart';
 import 'package:slimsocial_for_facebook/utils/utils.dart';
@@ -39,15 +40,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   @override
   void initState() {
-    _updatePermissionsToggle();
+    unawaited(_updatePermissionsToggle());
 
     if (!widget.productId.isNullOrEmpty()) {
-      Future.delayed(const Duration(milliseconds: 1), () {
-        buildPaymentWidget(widget.productId!);
-      });
+      unawaited(Future.delayed(const Duration(milliseconds: 1), () {
+        unawaited(buildPaymentWidget(widget.productId!));
+      }));
     }
 
-    _checkDev();
+    unawaited(_checkDev());
 
     super.initState();
   }
@@ -61,7 +62,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   @override
   void dispose() {
-    _paymentSubscription?.cancel();
+    unawaited(_paymentSubscription?.cancel());
     super.dispose();
   }
 
@@ -87,7 +88,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               SettingsTile.switchTile(
                 onToggle: (value) {
                   setState(() {
-                    sp.setBool("enable_messenger", value);
+                    unawaited(sp.setBool("enable_messenger", value));
                   });
                 },
                 initialValue: sp.getBool("enable_messenger") ?? true,
@@ -96,9 +97,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               ),
               SettingsTile.switchTile(
                 onToggle: (value) async {
-                  setState(() {
-                    sp.setBool("hide_ads", value);
-                  });
+                  setState(() {});
+                  await sp.setBool("hide_ads", value);
                   ref.invalidate(fbWebViewProvider);
                 },
                 initialValue: sp.getBool("hide_ads") ?? true,
@@ -108,7 +108,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               SettingsTile.switchTile(
                 onToggle: (value) {
                   setState(() {
-                    sp.setBool("recent_first", value);
+                    unawaited(sp.setBool("recent_first", value));
                   });
                   ref
                       .read(fbWebViewProvider.notifier)
@@ -121,12 +121,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               SettingsTile.switchTile(
                 onToggle: (value) {
                   setState(() {
-                    sp.setBool("use_mbasic", value);
+                    unawaited(sp.setBool("use_mbasic", value));
                   });
                   ref
                       .read(fbWebViewProvider.notifier)
                       .updateUrl(PrefController.getHomePage());
-                  Restart.restartApp();
+                  unawaited(Restart.restartApp());
                 },
                 initialValue: sp.getBool("use_mbasic") ?? false,
                 leading: const Icon(Icons.abc),
@@ -139,61 +139,53 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             title: Text('permissions'.tr().capitalize()),
             tiles: <SettingsTile>[
               SettingsTile.switchTile(
-                onToggle: (value) async {
-                  const Permission permission = Permission.locationWhenInUse;
+                  onToggle: (value) async {
+                    const Permission permission = Permission.locationWhenInUse;
 
-                  //for gps I don't care about updating value, because the webview can block it anyway
-                  await handlePermission(value, permission);
-
-                  setState(() {
-                    sp.setBool("gps_permission", value);
-                  });
-                  if (value == false) {
-                    //restart so the weview is blocked
-                    showToast("rebooting".tr());
-                    Restart.restartApp();
-                  }
-                },
+                    await handlePermission(isTurningOn: value, permission: permission);
+                    await sp.setBool("gps_permission", value);
+                    setState(() {});
+                    if (!value) {
+                      showToast("rebooting".tr());
+                      unawaited(Restart.restartApp());
+                    }
+                  },
                 //fixme bug on sp, I shoudl use the permission handler .isgranted
                 initialValue: sp.getBool("gps_permission") ?? false,
                 leading: const Icon(Icons.gps_fixed),
                 title: Text('gps_permission'.tr()),
               ),
               SettingsTile.switchTile(
-                onToggle: (value) async {
-                  final oldVal = value == true;
-                  const permission = Permission.camera;
+                  onToggle: (value) async {
+                    final oldVal = value;
+                    const permission = Permission.camera;
 
-                  //value is set based on the new value of granted
-                  value = await handlePermission(value, permission);
+                    final newVal = await handlePermission(isTurningOn: value, permission: permission);
 
-                  if (oldVal != value) {
-                    setState(() {
-                      sp.setBool("camera_permission", value);
-                    });
-                    ref.invalidate(fbWebViewProvider);
-                  }
-                },
+                    if (oldVal != newVal) {
+                      await sp.setBool("camera_permission", newVal);
+                      setState(() {});
+                      ref.invalidate(fbWebViewProvider);
+                    }
+                  },
                 //fixme bug on sp, I shoudl use the permission handler .isgranted
                 initialValue: sp.getBool("camera_permission") ?? false,
                 leading: const Icon(Icons.camera_alt),
                 title: Text('camera_permission'.tr()),
               ),
               SettingsTile.switchTile(
-                onToggle: (value) async {
-                  final oldVal = value == true;
-                  const permission = Permission.photos;
+                  onToggle: (value) async {
+                    final oldVal = value;
+                    const permission = Permission.photos;
 
-                  //value is set based on the new value of granted
-                  value = await handlePermission(value, permission);
+                    final newVal = await handlePermission(isTurningOn: value, permission: permission);
 
-                  if (oldVal != value) {
-                    setState(() {
-                      sp.setBool("photo_permission", value);
-                    });
-                    ref.invalidate(fbWebViewProvider);
-                  }
-                },
+                    if (oldVal != newVal) {
+                      await sp.setBool("photo_permission", newVal);
+                      setState(() {});
+                      ref.invalidate(fbWebViewProvider);
+                    }
+                  },
                 //fixme bug on sp, I shoudl use the permission handler .isgranted
                 initialValue: sp.getBool("photo_permission") ?? false,
                 leading: const Icon(Icons.photo_camera_back_outlined),
@@ -207,9 +199,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               SettingsTile.switchTile(
                 onToggle: (value) {
                   setState(() {
-                    sp.setBool(CustomCss.darkThemeCss.key, value);
+                    unawaited(sp.setBool(CustomCss.darkThemeCss.key, value));
                   });
-                  //set dark theme
 
                   final newTheme = value ? ThemeMode.dark : ThemeMode.light;
                   SlimSocialApp.of(context).changeTheme(newTheme);
@@ -222,7 +213,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               SettingsTile.switchTile(
                 onToggle: (value) {
                   setState(() {
-                    sp.setBool(CustomCss.fixedBarCss.key, value);
+                    unawaited(sp.setBool(CustomCss.fixedBarCss.key, value));
                   });
                   ref.invalidate(fbWebViewProvider);
                 },
@@ -233,7 +224,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               SettingsTile.switchTile(
                 onToggle: (value) {
                   setState(() {
-                    sp.setBool(CustomCss.hideStoriesCss.key, value);
+                    unawaited(sp.setBool(CustomCss.hideStoriesCss.key, value));
                   });
                   ref.invalidate(fbWebViewProvider);
                 },
@@ -244,7 +235,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               SettingsTile.switchTile(
                 onToggle: (value) {
                   setState(() {
-                    sp.setBool(CustomCss.centerTextPostsCss.key, value);
+                    unawaited(sp.setBool(CustomCss.centerTextPostsCss.key, value));
                   });
                   ref.invalidate(fbWebViewProvider);
                 },
@@ -255,7 +246,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               SettingsTile.switchTile(
                 onToggle: (value) {
                   setState(() {
-                    sp.setBool(CustomCss.addSpaceBetweenPostsCss.key, value);
+                    unawaited(sp.setBool(CustomCss.addSpaceBetweenPostsCss.key, value));
                   });
                   ref.invalidate(fbWebViewProvider);
                 },
@@ -346,7 +337,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   final enabled = sp.getBool(spKeyEnabled) ?? false;
 
                   if ((ip != newIp || port != newPort) && enabled) {
-                    Restart.restartApp();
+                    unawaited(Restart.restartApp());
                   }
 
                   setState(() {});
@@ -357,36 +348,37 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           SettingsSection(
             title: Text('contribute'.tr().capitalize()),
             tiles: <SettingsTile>[
-              SettingsTile.navigation(
-                leading: const Icon(Icons.share),
-                title: Text('shareapp'.tr()),
-                onPressed: (BuildContext context) async {
-                  Share.share(kPlayStoreUrl);
-                },
-              ),
+               SettingsTile.navigation(
+                 leading: const Icon(Icons.share),
+                 title: Text('shareapp'.tr()),
+                   onPressed: (context) async {
+                    await SharePlus.instance.share(ShareParams(text: kPlayStoreUrl));
+                  },
+               ),
+
               SettingsTile.navigation(
                 leading: const Icon(Icons.star),
                 title: Text('review5stars_v1'.tr()),
-                onPressed: (BuildContext context) async {
+                onPressed: (context) async {
                   final inAppReview = InAppReview.instance;
 
                   if (await inAppReview.isAvailable()) {
-                    inAppReview.requestReview();
+                    await inAppReview.requestReview();
                   }
                 },
               ),
               SettingsTile.navigation(
                 leading: const Icon(Icons.coffee),
                 title: Text('buy_coffee'.tr()),
-                onPressed: (BuildContext context) async {
-                  buildPaymentWidget("donation_2".tr());
+                onPressed: (context) async {
+                  await buildPaymentWidget("donation_2".tr());
                 },
               ),
               SettingsTile.navigation(
                 leading: const Icon(Icons.local_pizza_outlined),
                 title: Text('buy_pizza'.tr()),
-                onPressed: (BuildContext context) async {
-                  buildPaymentWidget("donation_3".tr());
+                onPressed: (context) async {
+                  await buildPaymentWidget("donation_3".tr());
                 },
               ),
               /*  SettingsTile.navigation(
@@ -413,14 +405,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               SettingsTile.navigation(
                 leading: const Icon(Icons.bug_report),
                 title: Text('report_issue'.tr()),
-                onPressed: (BuildContext context) =>
+                onPressed: (context) =>
                     launchUrl(Uri.parse(kGithubIssuesUrl)),
               ),
               SettingsTile.navigation(
                 leading: const Icon(Icons.code),
                 title: const Text('GitHub'),
                 description: Text('source_code'.tr()),
-                onPressed: (BuildContext context) =>
+                onPressed: (context) =>
                     launchInAppUrl(context, kGithubProjectUrl),
               ),
               SettingsTile.navigation(
@@ -435,36 +427,21 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     );
   }
 
-  Future<bool> handlePermission(bool isTurningOn, Permission permission) async {
+  Future<bool> handlePermission({required bool isTurningOn, required Permission permission}) async {
     final status = await permission.status;
     if (isTurningOn) {
-      //going from off to on
-      switch (status) {
-        case PermissionStatus.restricted:
-        case PermissionStatus.limited:
-        case PermissionStatus.denied:
-          await permission.request();
-          break;
-        case PermissionStatus.provisional:
-        case PermissionStatus.granted:
-          break;
-        case PermissionStatus.permanentlyDenied:
-          await openAppSettings();
-          break;
+      if (status == PermissionStatus.denied ||
+          status == PermissionStatus.restricted ||
+          status == PermissionStatus.limited) {
+        await permission.request();
+      } else if (status == PermissionStatus.permanentlyDenied) {
+        await openAppSettings();
       }
     } else {
-      //going from on to off
-      switch (status) {
-        case PermissionStatus.permanentlyDenied:
-        case PermissionStatus.restricted:
-        case PermissionStatus.limited:
-        case PermissionStatus.denied:
-          break;
-        case PermissionStatus.granted:
-        case PermissionStatus.provisional:
-          await openAppSettings();
-          debugPrint("revoke_permission".tr());
-          break;
+      if (status == PermissionStatus.granted ||
+          status == PermissionStatus.provisional) {
+        await openAppSettings();
+        debugPrint("revoke_permission".tr());
       }
     }
     return permission.status.isGranted;
@@ -483,9 +460,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final purchaseUpdated = InAppPurchase.instance.purchaseStream;
 
     _paymentSubscription ??= purchaseUpdated.listen(
-      (List<PurchaseDetails> purchaseDetailsList) {
-        // handle  purchaseDetailsList
-        purchaseDetailsList.forEach((PurchaseDetails purchaseDetails) async {
+      (purchaseDetailsList) async {
+        for (final purchaseDetails in purchaseDetailsList) {
           if (purchaseDetails.status == PurchaseStatus.pending) {
           } else {
             if (purchaseDetails.status == PurchaseStatus.error) {
@@ -498,13 +474,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               await InAppPurchase.instance.completePurchase(purchaseDetails);
             }
           }
-        });
+        }
       },
       onDone: () {
         showToast("${"thankyou".tr()} ❤️");
         debugPrint("Close subscription");
       },
-      onError: (dynamic error) {
+      onError: (Object error) {
         debugPrint("Payment error: $error");
         showToast("error_trylater".tr());
       },
@@ -530,10 +506,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
     await showDialog<void>(
       context: context,
-      builder: (BuildContext context) {
+      builder: (context) {
         return AlertDialog(
           content: StatefulBuilder(
-            builder: (context, StateSetter _setState) {
+            builder: (context, _setState) {
               return Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -543,7 +519,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     value: sp.getBool(spKeyEnabled) ?? false,
                     onChanged: (value) {
                       _setState(() {
-                        sp.setBool(spKeyEnabled, value);
+                        unawaited(sp.setBool(spKeyEnabled, value));
                       });
                       if (value) {
                         showToast("default value will be overwritten".tr());
@@ -564,7 +540,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             TextButton(
               child: Text('delete'.tr().capitalize()),
               onPressed: () {
-                sp.remove(spKey);
+                unawaited(sp.remove(spKey));
                 Navigator.of(context).pop();
               },
             ),
@@ -578,7 +554,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               child: Text('save'.tr().capitalize()),
               onPressed: () {
                 setState(() {
-                  sp.setString(spKey, _textEditingController.text.trim());
+                  unawaited(sp.setString(spKey, _textEditingController.text.trim()));
                 });
                 Navigator.of(context).pop();
               },
@@ -594,12 +570,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     var sendJs = true;
     var sendUserAgent = true;
 
-    showDialog<void>(
+    unawaited(showDialog<void>(
       context: context,
-      builder: (BuildContext context) {
+      builder: (context) {
         return AlertDialog(
           content: StatefulBuilder(
-            builder: (context, StateSetter _setState) {
+            builder: (context, _setState) {
               return Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -662,14 +638,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 final link =
                     "mailto:$kDevEmail?subject=SlimSocial%3A%20new%20code%20suggestion&body=Hi%20Leo%2C%0A%0Athis%20code%20is%20good%20for%20these%20reasons%3A%0A-%20...%0A-%20...%0A%0AMy%20CSS%3A%20%0A$myCss%0A%0A-----%0A%0AMy%20js%3A%20%0A$myJs%0A%0A---%0A%0AMy%20user%20agent%3A%20%0A$myUserAgent%0A";
 
-                launchUrl(Uri.parse(link));
+                unawaited(launchUrl(Uri.parse(link)));
                 Navigator.of(context).pop();
               },
             ),
           ],
         );
       },
-    );
+    ));
   }
 
   Future<void> _updatePermissionsToggle() async {
@@ -678,9 +654,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       final spKey = entry.key;
 
       final permissionValue = await permission.isGranted;
-      setState(() {
-        sp.setBool(spKey, permissionValue);
-      });
+      await sp.setBool(spKey, permissionValue);
+      setState(() {});
     }
   }
 
@@ -697,10 +672,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
     await showDialog<void>(
       context: context,
-      builder: (BuildContext context) {
+      builder: (context) {
         return AlertDialog(
           content: StatefulBuilder(
-            builder: (context, StateSetter _setState) {
+            builder: (context, _setState) {
               return Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -710,7 +685,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     value: sp.getBool(spKeyEnabled) ?? false,
                     onChanged: (value) {
                       _setState(() {
-                        sp.setBool(spKeyEnabled, value);
+                        unawaited(sp.setBool(spKeyEnabled, value));
                       });
                       if (value) {
                         showToast("default value will be overwritten".tr());
@@ -748,7 +723,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             TextButton(
               child: Text('delete'.tr().capitalize()),
               onPressed: () {
-                sp.remove(spKey);
+                unawaited(sp.remove(spKey));
                 Navigator.of(context).pop();
               },
             ),
@@ -770,8 +745,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 }
 
                 setState(() {
-                  sp.setString(spKeyPort, port);
-                  sp.setString(spKeyIp, ip);
+                  unawaited(sp.setString(spKeyPort, port));
+                  unawaited(sp.setString(spKeyIp, ip));
                 });
 
                 Navigator.of(context).pop();

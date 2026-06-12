@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:adblocker_webview/adblocker_webview.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
@@ -10,6 +11,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:slimsocial_for_facebook/consts.dart';
 import 'package:slimsocial_for_facebook/controllers/fb_controller.dart';
 import 'package:slimsocial_for_facebook/main.dart';
+import 'package:slimsocial_for_facebook/providers.dart';
 import 'package:slimsocial_for_facebook/style/color_schemes.g.dart';
 import 'package:slimsocial_for_facebook/utils/css.dart';
 import 'package:slimsocial_for_facebook/utils/js.dart';
@@ -27,91 +29,90 @@ class MessengerPage extends ConsumerStatefulWidget {
 
 class _HomePageState extends ConsumerState<MessengerPage> {
   late WebViewController _controller;
+  late AdBlockerWebviewController _controllerAdBlocker;
   bool isLoading = false;
 
   @override
   void initState() {
     super.initState();
-    _controller = _initWebViewController();
+    _controller = WebViewController();
+    _controllerAdBlocker = AdBlockerWebviewController.instance
+      ..setInternalController(_controller);
+    _setupController();
   }
 
-  WebViewController _initWebViewController() {
+  String get _messengerUrl {
     var homepage = widget.initialUrl ?? kMessengerUrl;
     if (!homepage.startsWith('http')) {
       homepage = '$kMessengerUrl$homepage';
     }
+    return homepage;
+  }
 
-    final controller = (WebViewController())
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(FacebookColors.darkBlue)
-      ..setUserAgent(PrefController.getUserAgent())
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onNavigationRequest: onNavigationRequest,
-          onPageStarted: (String url) async {
-            //inject the css as soon as the DOM is loaded
-            await injectCss();
-          },
-          onPageFinished: (String url) async {
-            await runJs();
-            if (kDebugMode) debugPrint(url);
-          },
-          onProgress: (int progress) {
-            setState(() {
-              isLoading = progress < 100;
-            });
-          },
-        ),
-      )
-      ..loadRequest(Uri.parse(homepage));
+  void _setupController() {
+    unawaited(_controller.setJavaScriptMode(JavaScriptMode.unrestricted));
+    unawaited(_controller.setBackgroundColor(FacebookColors.darkBlue));
+    unawaited(_controller.setUserAgent(PrefController.getUserAgent()));
+    unawaited(_controller.setNavigationDelegate(
+      NavigationDelegate(
+        onNavigationRequest: onNavigationRequest,
+        onPageStarted: (url) async {
+          await injectCss();
+        },
+        onPageFinished: (url) async {
+          await runJs();
+          if (kDebugMode) debugPrint(url);
+        },
+        onProgress: (progress) {
+          setState(() {
+            isLoading = progress < 100;
+          });
+        },
+      ),
+    ));
+    unawaited(_controller.loadRequest(Uri.parse(_messengerUrl)));
 
     if (Platform.isAndroid) {
-      (controller.platform as AndroidWebViewController)
-        ..setOnShowFileSelector(
-          (FileSelectorParams params) async {
-            final photosPermission = sp.getBool("photos_permission") ?? false;
+      final androidController = _controller.platform as AndroidWebViewController;
+      unawaited(androidController.setOnShowFileSelector(
+        (params) async {
+          final photosPermission = sp.getBool("photos_permission") ?? false;
 
-            if (photosPermission) {
-              final result = await FilePicker.pickFiles();
+          if (photosPermission) {
+            final result = await FilePicker.pickFiles();
 
-              if (result != null && result.files.single.path != null) {
-                final file = File(result.files.single.path!);
-                return [file.uri.toString()];
-              }
-            } else {
-              // Handle the case when the permission is not granted
-              showToast("check_permission".tr());
+            if (result != null && result.files.single.path != null) {
+              final file = File(result.files.single.path!);
+              return [file.uri.toString()];
             }
-            return [];
-          },
-        )
-        ..setGeolocationPermissionsPromptCallbacks(
-          onShowPrompt: (request) async {
-            final gpsPermission = sp.getBool("gps_permission") ?? false;
+          } else {
+            showToast("check_permission".tr());
+          }
+          return [];
+        },
+      ));
+      unawaited(androidController.setGeolocationPermissionsPromptCallbacks(
+        onShowPrompt: (request) async {
+          final gpsPermission = sp.getBool("gps_permission") ?? false;
 
-            if (gpsPermission) {
-              // request location permission
-              final locationPermissionStatus =
-                  await Permission.locationWhenInUse.request();
-
-              // return the response
-              return GeolocationPermissionsResponse(
-                allow: locationPermissionStatus == PermissionStatus.granted,
-                retain: false,
-              );
-            } else {
-              // return the response denying the permission
-              return const GeolocationPermissionsResponse(
-                allow: false,
-                retain: false,
-              );
-            }
-          },
-          onHidePrompt: () =>
-              debugPrint("Geolocation permission prompt hidden"),
-        );
+          if (gpsPermission) {
+            final locationPermissionStatus =
+                await Permission.locationWhenInUse.request();
+            return GeolocationPermissionsResponse(
+              allow: locationPermissionStatus == PermissionStatus.granted,
+              retain: false,
+            );
+          } else {
+            return const GeolocationPermissionsResponse(
+              allow: false,
+              retain: false,
+            );
+          }
+        },
+        onHidePrompt: () =>
+            debugPrint("Geolocation permission prompt hidden"),
+      ));
     }
-    return controller;
   }
 
   @override
@@ -134,14 +135,13 @@ class _HomePageState extends ConsumerState<MessengerPage> {
       if (uri.host.endsWith(other)) {
         ref.read(fbWebViewProvider.notifier).updateUrl(request.url);
         Navigator.of(context).pop();
-        //todo hide msg
         return NavigationDecision.prevent;
       }
     }
 
     // open on webview
-    print("Launching external url: ${request.url}");
-    launchInAppUrl(context, request.url);
+    debugPrint("Launching external url: ${request.url}");
+    await launchInAppUrl(context, request.url);
     return NavigationDecision.prevent;
   }
 
@@ -202,19 +202,25 @@ class _HomePageState extends ConsumerState<MessengerPage> {
           ),
         ],
       ),
-      body: WillPopScope(
-        onWillPop: () async {
+      body: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPopReturn, result) async {
+          if (didPopReturn) return;
+
           if (await _controller.canGoBack()) {
-            _controller.goBack();
-            return false;
+            await _controller.goBack();
+            return;
           }
-          return true;
+          if (!context.mounted) return;
+          Navigator.of(context).pop();
         },
         child: Stack(
           alignment: AlignmentDirectional.bottomCenter,
           children: [
-            WebViewWidget(
-              controller: _controller,
+            AdBlockerWebview(
+              shouldBlockAds: true,
+              url: Uri.parse(_messengerUrl),
+              adBlockerWebviewController: _controllerAdBlocker,
             ),
             if (isLoading)
               const LinearProgressIndicator(

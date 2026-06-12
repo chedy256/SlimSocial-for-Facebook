@@ -13,6 +13,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:slimsocial_for_facebook/consts.dart';
 import 'package:slimsocial_for_facebook/controllers/fb_controller.dart';
 import 'package:slimsocial_for_facebook/main.dart';
+import 'package:slimsocial_for_facebook/providers.dart';
 import 'package:slimsocial_for_facebook/screens/messenger_page.dart';
 import 'package:slimsocial_for_facebook/screens/settings_page.dart';
 import 'package:slimsocial_for_facebook/style/color_schemes.g.dart';
@@ -41,106 +42,97 @@ class _HomePageState extends ConsumerState<HomePage> {
   @override
   void initState() {
     super.initState();
-
-    _controller = _initWebViewController();
+    _controller = WebViewController();
     _controllerAdBlocker = AdBlockerWebviewController.instance
       ..setInternalController(_controller);
+    _setupController();
   }
 
-  WebViewController _initWebViewController() {
+  void _setupController() {
     final homepage = PrefController.getHomePage();
-    final controller = (WebViewController())
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(FacebookColors.darkBlue)
-      ..setUserAgent(PrefController.getUserAgent())
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onNavigationRequest: onNavigationRequest,
-          onPageStarted: (String url) async {
-            setState(() {
-              isScontentUrl = Uri.parse(url).host.contains("scontent");
-            });
-
-            //inject the css as soon as the DOM is loaded
-            await injectCss();
-          },
-          onPageFinished: (String url) async {
-            await runJs();
-            if (kDebugMode) debugPrint(url);
-          },
-          onProgress: (int progress) {
-            setState(() {
-              isLoading = progress < 100;
-            });
-          },
-        ),
-      )
-      ..loadRequest(Uri.parse(homepage));
+    unawaited(_controller.setJavaScriptMode(JavaScriptMode.unrestricted));
+    unawaited(_controller.setBackgroundColor(FacebookColors.darkBlue));
+    unawaited(_controller.setUserAgent(PrefController.getUserAgent()));
+    unawaited(_controller.setNavigationDelegate(
+      NavigationDelegate(
+        onNavigationRequest: onNavigationRequest,
+        onPageStarted: (url) async {
+          setState(() {
+            isScontentUrl = Uri.parse(url).host.contains("scontent");
+          });
+          await injectCss();
+        },
+        onPageFinished: (url) async {
+          await runJs();
+          if (kDebugMode) debugPrint(url);
+        },
+        onProgress: (progress) {
+          setState(() {
+            isLoading = progress < 100;
+          });
+        },
+      ),
+    ));
+    unawaited(_controller.loadRequest(Uri.parse(homepage)));
 
     if (Platform.isAndroid) {
-      (controller.platform as AndroidWebViewController)
-        ..setCustomWidgetCallbacks(
-          onShowCustomWidget:
-              (Widget widget, OnHideCustomWidgetCallback callback) {
-            // Handle the full screen videos
-            Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (BuildContext context) => widget,
-                fullscreenDialog: true,
-              ),
+      final androidController = _controller.platform as AndroidWebViewController;
+      unawaited(androidController.setCustomWidgetCallbacks(
+        onShowCustomWidget:
+            (widget, callback) {
+          unawaited(Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (context) => widget,
+              fullscreenDialog: true,
+            ),
+          ));
+        },
+        onHideCustomWidget: () {
+          Navigator.of(context).pop();
+        },
+      ));
+      unawaited(androidController.setOnShowFileSelector(
+        (params) async {
+          final photosPermission = sp.getBool("photos_permission") ?? false;
+
+          if (photosPermission) {
+            final result = await FilePicker.pickFiles();
+
+            if (result != null && result.files.single.path != null) {
+              final file = File(result.files.single.path!);
+              return [file.uri.toString()];
+            }
+          } else {
+            showToast("check_permission".tr());
+          }
+          return [];
+        },
+      ));
+      unawaited(androidController.setGeolocationPermissionsPromptCallbacks(
+        onShowPrompt: (request) async {
+          final gpsPermission = sp.getBool("gps_permission") ?? false;
+
+          if (gpsPermission) {
+            final locationPermissionStatus =
+                await Permission.locationWhenInUse.request();
+            return GeolocationPermissionsResponse(
+              allow: locationPermissionStatus == PermissionStatus.granted,
+              retain: false,
             );
-          },
-          onHideCustomWidget: () {
-            // Handle the full screen videos
-            Navigator.of(context).pop();
-          },
-        )
-        ..setOnShowFileSelector(
-          (FileSelectorParams params) async {
-            final photosPermission = sp.getBool("photos_permission") ?? false;
-
-            if (photosPermission) {
-              final result = await FilePicker.pickFiles();
-
-              if (result != null && result.files.single.path != null) {
-                final file = File(result.files.single.path!);
-                return [file.uri.toString()];
-              }
-            } else {
-              // Handle the case when the permission is not granted
-              showToast("check_permission".tr());
-            }
-            return [];
-          },
-        )
-        ..setGeolocationPermissionsPromptCallbacks(
-          onShowPrompt: (request) async {
-            final gpsPermission = sp.getBool("gps_permission") ?? false;
-
-            if (gpsPermission) {
-              // request location permission
-              final locationPermissionStatus =
-                  await Permission.locationWhenInUse.request();
-
-              // return the response
-              return GeolocationPermissionsResponse(
-                allow: locationPermissionStatus == PermissionStatus.granted,
-                retain: false,
-              );
-            } else {
-              // return the response denying the permission
-              return const GeolocationPermissionsResponse(
-                allow: false,
-                retain: false,
-              );
-            }
-          },
-          onHidePrompt: () =>
-              debugPrint("Geolocation permission prompt hidden"),
-        );
+          } else {
+            return const GeolocationPermissionsResponse(
+              allow: false,
+              retain: false,
+            );
+          }
+        },
+        onHidePrompt: () =>
+            debugPrint("Geolocation permission prompt hidden"),
+      ));
     }
-    return controller;
   }
+
+
 
   @override
   void dispose() {
@@ -171,8 +163,8 @@ class _HomePageState extends ConsumerState<HomePage> {
     }
 
     // open on webview
-    print("Launching external url: ${request.url}");
-    launchInAppUrl(context, request.url);
+    debugPrint("Launching external url: ${request.url}");
+    await launchInAppUrl(context, request.url);
     return NavigationDecision.prevent;
   }
 
@@ -243,71 +235,68 @@ class _HomePageState extends ConsumerState<HomePage> {
                   final path = await downloadImage(url);
                   if (path != null) {
                     //showToast("Image saved to {}".tr(args: [path]));
-                    OpenFile.open(path);
+                    await OpenFile.open(path);
                   }
                 }
               },
               icon: const Icon(Icons.save),
             ),
-          if (isScontentUrl)
-            IconButton(
-              onPressed: () async {
-                final url = await _controller.currentUrl();
-                if (url != null) {
-                  debugPrint("${"sharing".tr()}...");
-                  final path = await downloadImage(url);
-                  if (path != null) Share.shareXFiles([XFile(path)]);
+           if (isScontentUrl)
+             IconButton(
+               onPressed: () async {
+                 final url = await _controller.currentUrl();
+                 if (url != null) {
+                   debugPrint("${"sharing".tr()}...");
+                   final path = await downloadImage(url);
+                   if (path != null) await SharePlus.instance.share(ShareParams(files: [XFile(path)]));
+                 }
+               },
+               icon: const Icon(Icons.ios_share_outlined),
+             ),
+           if (sp.getBool("enable_messenger") ?? true)
+             IconButton(
+               onPressed: () async {
+                 await Navigator.of(context).push(
+                   MaterialPageRoute<void>(
+                     builder: (context) => const MessengerPage(),
+                   ),
+                 );
+               },
+               icon: Image.asset('assets/icons/ic_messenger.png', height: 22),
+             ),
+           PopupMenuButton<String>(
+              onSelected: (item) async {
+                switch (item) {
+                  case "share_url":
+                    final url = await _controller.currentUrl();
+                    if (url != null) {
+                      await SharePlus.instance.share(ShareParams(text: url));
+                    }
+                  case "refresh":
+                    await _controller.reload();
+                  case "settings":
+                    await Navigator.of(context).pushNamed("/settings");
+                  case "top":
+                    await _controller.scrollTo(0, 0);
+                  case "support":
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (context) =>
+                            const SettingsPage(productId: "donation_1"),
+                      ),
+                    );
+                  case "reset":
+                    await _controller.clearCache();
+                    await _controller.clearLocalStorage();
+                    _controller = WebViewController();
+                    _setupController();
+                  default:
+                    debugPrint("Unknown menu item: $item");
                 }
               },
-              icon: const Icon(Icons.ios_share_outlined),
-            ),
-          if (sp.getBool("enable_messenger") ?? true)
-            IconButton(
-              onPressed: () async {
-                await Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (context) => const MessengerPage(),
-                  ),
-                );
-              },
-              icon: Image.asset('assets/icons/ic_messenger.png', height: 22),
-            ),
-          PopupMenuButton<String>(
-            onSelected: (item) async {
-              switch (item) {
-                case "share_url":
-                  final url = await _controller.currentUrl();
-                  if (url != null) Share.share(url);
-                  break;
-                case "refresh":
-                  _controller.reload();
-                  break;
-                case "settings":
-                  Navigator.of(context).pushNamed("/settings");
-                  break;
-                case "top":
-                  _controller.scrollTo(0, 0);
-                  break;
-                case "support":
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (context) =>
-                          const SettingsPage(productId: "donation_1"),
-                    ),
-                  );
-                  break;
-                case "reset":
-                  await _controller.clearCache();
-                  await _controller.clearLocalStorage();
-                  _controller = _initWebViewController();
-                  break;
-                default:
-                  debugPrint("Unknown menu item: $item");
-                  break;
-              }
-            },
-            itemBuilder: (context) => [
+             itemBuilder: (context) => [
+
               PopupMenuItem<String>(
                 value: "top",
                 child: ListTile(
@@ -361,18 +350,22 @@ class _HomePageState extends ConsumerState<HomePage> {
           ),
         ],
       ),
-      body: WillPopScope(
-        onWillPop: () async {
+      body: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPopReturn, result) async {
+          if (didPopReturn) return;
+
           if (await _controller.canGoBack()) {
-            _controller.goBack();
+            await _controller.goBack();
 
             if (isScontentUrl) {
               //gotta go back twice to leave scontent (facebook bug?)
-              _controller.goBack();
+              await _controller.goBack();
             }
-            return false;
+            return;
           }
-          return true;
+          if (!context.mounted) return;
+          Navigator.of(context).pop();
         },
         child: Stack(
           alignment: AlignmentDirectional.bottomCenter,

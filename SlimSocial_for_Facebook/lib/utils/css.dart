@@ -532,7 +532,7 @@ class MyCss {
     return sp.getBool(key) ?? defaultEnabled;
   }
 
-  void setEnabled(bool enabled) async {
-    sp.setBool(key, enabled);
+  Future<void> setEnabled({required bool enabled}) async {
+    await sp.setBool(key, enabled);
   }
 }
