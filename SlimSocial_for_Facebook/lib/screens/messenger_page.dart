@@ -72,7 +72,7 @@ class _HomePageState extends ConsumerState<MessengerPage> {
             final photosPermission = sp.getBool("photos_permission") ?? false;
 
             if (photosPermission) {
-              final result = await FilePicker.platform.pickFiles();
+              final result = await FilePicker.pickFiles();
 
               if (result != null && result.files.single.path != null) {
                 final file = File(result.files.single.path!);

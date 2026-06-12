@@ -1,3 +1,4 @@
+import 'package:adblocker_webview/adblocker_webview.dart';
 import 'package:app_links/app_links.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -17,9 +18,9 @@ late SharedPreferences sp;
 
 //riverpod state
 final fbWebViewProvider =
-    StateNotifierProvider<webViewUriState, Uri>(webViewUriState.new);
+    NotifierProvider<WebViewUriState, Uri>(WebViewUriState.new);
 final messengerWebViewProvider =
-    StateNotifierProvider<webViewUriState, Uri>(webViewUriState.new);
+    NotifierProvider<WebViewUriState, Uri>(WebViewUriState.new);
 
 late PackageInfo packageInfo;
 
@@ -27,6 +28,14 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await EasyLocalization.ensureInitialized();
   packageInfo = await PackageInfo.fromPlatform();
+  await AdBlockerWebviewController.instance.initialize(
+    FilterConfig(
+      filterTypes: [
+        FilterType.easyList,
+        FilterType.adGuard,
+      ],
+    ),
+  );
   sp = await SharedPreferences.getInstance();
   final container = ProviderContainer();
 
@@ -44,7 +53,7 @@ Future<void> main() async {
 
   runApp(
     ProviderScope(
-      parent: container,
+      //parent: container,
       child: EasyLocalization(
         supportedLocales: const [
           Locale('it', 'IT'),

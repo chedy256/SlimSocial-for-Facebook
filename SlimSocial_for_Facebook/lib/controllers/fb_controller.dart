@@ -58,10 +58,9 @@ class PrefController {
   }
 }
 
-class webViewUriState extends StateNotifier<Uri> {
-  webViewUriState(this.ref) : super(Uri.parse(kTouchFacebookHomeUrl));
+class WebViewUriState extends Notifier<Uri> {
+  @override
+  Uri build() => Uri.parse(kTouchFacebookHomeUrl);
 
-  final Ref ref;
-
-  void updateUrl(String _url) => state = Uri.parse(_url);
+  void updateUrl(String url) => state = Uri.parse(url);
 }
